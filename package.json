@@ -1,0 +1,19 @@
+{
+  "name": "leakguard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A food-distribution audit dashboard for reconciling dispatches, invoices and payments.",
+  "scripts": {
+    "start": "node src/api/index.js",
+    "audit": "node src/api/index.js --summary",
+    "analyze": "node src/analytics/run.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "dotenv": "16.4.7",
+    "express": "5.1.0",
+    "helmet": "8.1.0",
+    "mysql2": "3.14.0"
+  }
+}

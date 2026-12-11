@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#181829"><title>LeakGuard · Audit workspace</title><link rel="icon" href="/ui/mark.svg"><link rel="stylesheet" href="/ui/style.css"><script type="module" src="/ui/dashboard.js"></script></head>
+<body><a href="#main" class="skip">Skip to content</a>
+<aside id="sidebar">
+  <div class="brand"><img src="/ui/mark.svg" alt=""><span>LeakGuard</span></div>
+  <div class="nav-label">Workspace</div><nav aria-label="Workspace" id="navigation"></nav>
+  <div class="sidefoot"><span class="avatar">NB</span><div><b>Northbridge Foods</b><small>Trading workspace</small></div></div>
+</aside>
+<div class="shell">
+<header><div class="crumb"><button class="iconbutton mobile" id="menu" aria-label="Toggle navigation" aria-expanded="false">☰</button><span>Workspace</span><span class="slash">/</span><strong id="crumb">Overview</strong></div>
+<div class="status"><i></i> Local workspace</div></header>
+<main id="main"><div class="intro"><div><div class="eyebrow"><span></span> Northbridge Foods Trading</div><h1 id="title">Audit overview</h1><p id="subtitle">Financial exceptions and review activity across your ledger.</p></div>
+<div class="actions"><label class="date"><span class="dateicon"></span><input type="date" aria-label="Reporting date" id="date" value="2026-12-11"></label><button class="secondary" id="export" disabled>Download report</button><button class="primary" id="import"><span class="upicon"></span>Import workbook</button></div></div>
+<p id="export-message" role="status"></p><div id="content" aria-live="polite"><div class="loading">Loading the ledger…</div></div></main>
+</div>
+<dialog id="details"><div class="dialoghead"><span id="detail-type">Investigation</span><button class="iconbutton close" aria-label="Close details">✕</button></div><div class="dialogbody" id="detail-content"></div></dialog>
+<dialog id="upload"><div class="dialoghead"><span>Workbook import</span><button class="iconbutton close" aria-label="Close import">✕</button></div><form class="dialogbody" id="upload-form"><h2>Import a workbook</h2><p class="muted">Use the food-trading Excel layout. Save the workbook in Excel after recalculating formulas.</p><label class="filebox"><span class="upicon"></span><b>Choose a workbook</b><input type="file" id="file" accept=".xlsx" required><small>.xlsx · Up to 8 MB</small></label><a href="/api/workbooks/template" download>Download sample workbook</a><p id="upload-message" role="status"></p><button class="primary" id="upload-submit">Validate and import</button></form></dialog>
+</body></html>

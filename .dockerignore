@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!requirements.txt
+!src/
+!src/**
+!web/
+!web/**
+!examples/
+!examples/ledger/
+!examples/ledger/load.py
+!examples/ledger/schema.sql
+!examples/ledger/Food_Trading.xlsx
+!examples/ledger/Food_Trading.sqlite3
+**/__pycache__/
+**/*.pyc
