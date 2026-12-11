@@ -1,23 +1,27 @@
 # LeakGuard
 
-LeakGuard follows financial transactions for **Northbridge Foods Trading**, a fictional multi-warehouse food wholesaler. All five parts build on the same workbook records and relational keys.
+LeakGuard reconciles dispatches, invoices and payments for food distributors. Explore the synthetic Northbridge Foods ledger, trace six SQL audit rules to source documents, screen unusual invoices and export investigations to Excel.
 
-## Open the local dashboard
+## Run locally
 
-Run `npm start` from this folder and open [the dashboard](http://127.0.0.1:3000/). For a terminal summary use `npm run audit`. See the [Part 2 guide](part2/README.md) for endpoints, sample findings and verification.
+Use Node.js 22.14+ in the 22.x series and Python 3.11–3.13. From the repository root on macOS or Linux:
 
-The **Download report** button exports the active ledger, reporting date and browser review notes to Excel. Follow the [demo and hosting guide](part5/README.md) for a walkthrough or a fresh installation.
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+export LEAKGUARD_PYTHON="$VIRTUAL_ENV/bin/python"
+npm ci
+npm start
+```
 
-## Current build
+Open [the dashboard](http://127.0.0.1:3000/). The sample works without credentials. See [company workspace setup](docs/workspace.md) to enable private uploads and shared review history.
 
-Open [the food-trading workbook](part1/Food_Trading.xlsx). The [Part 1 guide](part1/README.md) follows a ₹43,000 rice invoice from a warehouse lot to two bank receipts and documents the records, commands and audit examples.
+| Directory | Contents |
+| --- | --- |
+| src | Express API, SQL reconciliation, analytics, imports and report generation |
+| web | Browser dashboard and investigation views |
+| examples | Synthetic workbook, SQLite ledger and sample report |
+| tests | Automated database, HTTP and workflow checks |
 
-| Part | Deliverable | Status |
-| --- | --- | --- |
-| 1 | Business data, Excel workbook and database | Excel and populated SQLite verified. MySQL import prepared. Live MySQL startup is blocked on this Mac in the current session. |
-| 2 | Backend and SQL audit rules | Complete on SQLite. Six SQL rules and the Express API are verified. |
-| 3 | [Python analytics and anomaly detection](part3/README.md) | Complete on SQLite. Analytics API and regression tests verified. |
-| 4 | [Dashboard and investigations](part4/README.md) | Local dashboard, workbook imports and source evidence integrated. |
-| 5 | [Integrated demo, Excel report and hosting guide](part5/README.md) | Complete locally on SQLite. Deployment files prepared. |
-
-The earlier flour-distribution prototype, sample files and 16-module learning notes are retained for reference. Their [original overview](EARLIER_PROTOTYPE.md) describes that exploratory build. New development uses the food-trading data in `part1/` and the backend in `part2/`.
+Run `npm test` for the integration suite or `npm run audit` for the sample audit summary. See the [sample ledger](examples/ledger/), [API guide](docs/api.md), [model description](docs/analytics.md) and [deployment guide](docs/demo.md).

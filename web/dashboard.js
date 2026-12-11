@@ -6,9 +6,11 @@ const statusOptions=['Open','In review','Resolved'];
 const page=()=>Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'overview';
 const state={book:localStorage.getItem('lg.workbook')||'default',books:[],report:null,rows:[],
   asOf:localStorage.getItem('lg.date')||'2026-12-11',search:'',rule:'',status:'',pageNo:1};
+let session, sharedReviews={};
 let generation=0,detailVersion=0,exporting=false;
 const savedKey=key=>'lg.case.'+state.book+'.'+key;
 function review(key) {
+  if (session?.account) return sharedReviews[key] || {status:"Open",note:"",version:0};
   try {return JSON.parse(localStorage.getItem(savedKey(key)))||{status:'Open',note:''};}
   catch {return {status:'Open',note:''};}
 }
@@ -62,9 +64,10 @@ async function load() {
   const version=++generation;
   state.report=null;render();
   try {
-    const report=await api('/api/analytics?as_of='+encodeURIComponent(state.asOf));
+    const [report,reviews]=await Promise.all([api('/api/analytics?as_of='+encodeURIComponent(state.asOf)),
+      session?.account ? api('/api/reviews') : {}]);
     if(version!==generation) return;
-    state.report=report;render();
+    sharedReviews=reviews;state.report=report;render();
   } catch(e) {
     if(version===generation) $('content').innerHTML='<p class="empty error">'+esc(e.message)+' <button class="secondary" data-retry>Retry</button></p>';
   }
@@ -84,11 +87,25 @@ async function inspect(row) {
     const response=await api(row.evidence_url);
     if(version!==detailVersion || !dialog.open)return;
     const saved=review(rowKey(row));
-    $('detail-content').innerHTML=detail(row,response)+`<h3>Investigation notes</h3><p class="sub">Saved in this browser for the active workbook.</p><form class="notes" id="review-form"><label for="case-status">Review status</label><select id="case-status">${statusOptions.map(s=>`<option ${s===saved.status?'selected':''}>${s}</option>`).join('')}</select><label for="case-note">Notes</label><textarea id="case-note" maxlength="2000" placeholder="Record what you checked">${esc(saved.note)}</textarea><button class="primary">Save review</button><small role="status" id="saved"></small></form>`;
-    $('review-form').onsubmit=e=>{
+    $('detail-content').innerHTML=detail(row,response)+`<h3>Investigation notes</h3><p class="sub">${session?.account ? 'Shared with your company.' : 'Saved in this browser.'}</p><form class="notes" id="review-form"><label for="case-status">Review status</label><select id="case-status">${statusOptions.map(s=>`<option ${s===saved.status?'selected':''}>${s}</option>`).join('')}</select><label for="case-note">Notes</label><textarea id="case-note" maxlength="2000" placeholder="Record what you checked">${esc(saved.note)}</textarea><button class="primary">Save review</button><small role="status" id="saved"></small></form>`;
+    if (session?.account) {
+      const history=await api('/api/reviews/'+encodeURIComponent(rowKey(row))+'/history');
+      if(version!==detailVersion || !dialog.open)return;
+      $('detail-content').insertAdjacentHTML('beforeend','<details><summary>Review history</summary>'+history.map(r=>'<p>'+esc(r.updated)+' · '+esc(r.author)+' · '+esc(r.status)+'<br>'+esc(r.note)+'</p>').join('')+'</details>');
+    }
+    let revision=saved.version || 0;
+    $('review-form').onsubmit=async e=>{
       e.preventDefault();
-      try{localStorage.setItem(key,JSON.stringify({status:$('case-status').value,note:$('case-note').value}));$('saved').textContent='Review saved.';render();}
-      catch{$('saved').textContent='Unable to save in this browser.';}
+      try{
+        const value={status:$('case-status').value,note:$('case-note').value};
+        if (session?.account) {
+          const result=await api('/api/reviews/'+encodeURIComponent(rowKey(row)),{method:'PUT',
+            headers:{'Content-Type':'application/json','X-LeakGuard-Action':'workspace'},body:JSON.stringify({...value,version:revision})});
+          revision=result.version;
+          sharedReviews[rowKey(row)]=result;
+        } else localStorage.setItem(key,JSON.stringify(value));
+        $('saved').textContent='Review saved.';render();}
+      catch(err){$('saved').textContent=err.message;}
     };
   }catch(e){if(version===detailVersion)$('detail-content').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
@@ -131,14 +148,14 @@ $('export').onclick=async ()=>{
   } catch(err) { $('export-message').textContent=err.message; }
   finally {exporting=false;$('export').disabled=!state.report;}
 };
-$('import').onclick=()=>{$('upload-form').reset();$('upload-message').textContent='';$('upload').showModal();};
+$('import').onclick=()=>{if(!session?.account){$('login').showModal();return;}$('upload-form').reset();$('upload-message').textContent='';$('upload').showModal();};
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('upload-form').onsubmit=async e=>{
   e.preventDefault();const file=$('file').files[0];if(!file)return;
-  if(file.size>8*1024*1024){$('upload-message').textContent='Choose a workbook under 8 MB.';return;}
+  if(file.size>session.maxUploadMB*1024*1024){$('upload-message').textContent='Upload limit is '+session.maxUploadMB+' MB.';return;}
   $('upload-submit').disabled=true;$('upload-message').textContent='Validating the workbook and reconciling totals…';
   try {
-    const b=await api('/api/workbooks',{method:'POST',headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    const b=await api('/api/workbooks',{method:'POST',headers:{'Content-Type':/\.zip$/i.test(file.name)?'application/zip':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'X-LeakGuard-Action':'workspace','X-Workbook-Name':encodeURIComponent(file.name)},body:file});
     state.books=await api('/api/workbooks');$('upload').close();setBook(b.id);
   }catch(err){$('upload-message').textContent=err.message;}
@@ -146,8 +163,28 @@ $('upload-form').onsubmit=async e=>{
 };
 document.querySelectorAll('.upicon').forEach(n=>n.innerHTML=icon('Upload'));
 document.querySelector('.dateicon').innerHTML=icon('CalendarDays');
+async function changeSession(path,body) {
+  const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-LeakGuard-Action':'workspace'},body:JSON.stringify(body)});
+  if (!response.ok) throw Error((await response.json()).error);
+  location.reload();
+}
+$('login-form').onsubmit=async e=>{
+  e.preventDefault();
+  try {await changeSession('login',{key:$('access-key').value.trim()});}
+  catch(err){$('login-message').textContent=err.message;}
+};
+$('account-action').onclick=async ()=>{
+  if (!session?.account) return $('login').showModal();
+  try {await changeSession('logout',{});} catch(err){$('export-message').textContent=err.message;}
+};
 nav();
 try {
+  session=await api('/api/session');
+  $('upload-limit').textContent=session.maxUploadMB+' MB maximum';
+  if (session.account) {
+    $('account-name').textContent=session.account.company+' · '+session.account.user;
+    $('account-action').textContent='Sign out';
+  }
   state.books=await api('/api/workbooks');
   if(!state.books.some(b=>b.id===state.book)){state.book='default';localStorage.removeItem('lg.workbook');}
   await load();
