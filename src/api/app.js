@@ -31,7 +31,7 @@ export function createApp(ledger, options = {}) {
   app.disable('x-powered-by');
   app.use(helmet());
   app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-  installWorkspace(app, ledger, options.workspaceDir, options.accounts);
+  installWorkspace(app, ledger, options.workspaceDir);
   app.use('/ui', express.static(web));
   app.get('/', (req,res,next) => req.accepts(['html','json']) === 'html' ? res.sendFile(web + 'index.html') : next());
   app.get(['/', '/api'], (_req, res) => res.json({

@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -16,19 +15,10 @@ import { createApp } from '../src/api/app.js';
 test('Excel import, investigation and report download reconcile end to end on an isolated ledger', async () => {
   const root=await mkdtemp(join(tmpdir(),'lg-workspace-'));
   const ledger=await openLedger({ LEAKGUARD_DB:'sqlite' });
-  const key=randomBytes(32).toString('hex');
-  const hash=s=>createHash('sha256').update(s).digest('hex');
-  const accounts=[{company:'Example',user:'Reviewer',keyHash:hash(key)}];
-  const otherKey=randomBytes(32).toString('hex');
-  accounts.push({company:'Other',user:'Reviewer',keyHash:hash(otherKey)});
-  const server=createApp(ledger,{workspaceDir:join(root,'imports'),accounts}).listen(0,'127.0.0.1');
+  const server=createApp(ledger,{workspaceDir:join(root,'imports')}).listen(0,'127.0.0.1');
   try {
     await once(server,'listening');
     const base='http://127.0.0.1:'+server.address().port;
-    const login=await globalThis.fetch(base+'/api/login',{method:'POST',headers:{'content-type':'application/json','x-leakguard-action':'workspace'},body:JSON.stringify({key})});
-    assert.equal(login.status,204);
-    const cookie=login.headers.get('set-cookie').split(';')[0];
-    const fetch=(url,options={})=>globalThis.fetch(url,{...options,headers:{cookie,...options.headers}});
     const home=await fetch(base);
     assert.match(await home.text(),/Audit overview/);
     assert.equal((await fetch(base+'/ui/dashboard.js')).status,200);
@@ -56,16 +46,6 @@ with zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile(sys.argv[2],"w") as ou
     assert.equal((await (await fetch(route,{headers:scoped})).json()).customer_name,'Lakeview Wholesale');
     assert.equal((await (await fetch(route)).json()).customer_name,'Lakeview Catering');
     assert.equal((await fetch(route,{headers:{'x-leakguard-workbook':'unknown'}})).status,404);
-    for(const headers of [{},{cookie:'lg_access='+otherKey}]) {
-      assert.equal((await (await globalThis.fetch(base+'/api/workbooks',{headers})).json()).length,1);
-      assert.equal((await globalThis.fetch(route,{headers:{...headers,...scoped}})).status,404);
-    }
-    const reviewHeaders={...scoped,'content-type':'application/json','x-leakguard-action':'workspace'};
-    const update=()=>fetch(base+'/api/reviews/rate-mismatch:L0002',{method:'PUT',headers:reviewHeaders,body:JSON.stringify({status:'In review',note:'Trace checked',version:0})});
-    assert.equal((await update()).status,200);
-    assert.equal((await update()).status,409);
-    const history=await (await fetch(base+'/api/reviews/rate-mismatch:L0002/history',{headers:scoped})).json();
-    assert.equal(history[0].author,'Reviewer');
     const report=await (await fetch(base+'/api/analytics',{headers:scoped})).json();
     assert.equal(report.financial.findings.find(r=>r.source_id==='L0002').customer_name,'Lakeview Wholesale');
     assert.equal(report.financial.billing.net_billing_gap_paise,5352280);
@@ -104,7 +84,7 @@ b=load_workbook(sys.argv[1],read_only=True)
 assert b['Audit findings'].max_row==1 and b['Model alerts'].max_row==1
 assert dict(b['Summary'].values)['Net billing gap']==0
 b.close()`,downloaded]);
-    assert.ok(existsSync(join(root,'imports','companies',hash('Example'),book.id,'metadata.json')));
+    assert.ok(existsSync(join(root,'imports',book.id,'metadata.json')));
   } finally {
     if(server.listening) await new Promise(resolve=>server.close(resolve));
     await ledger.close();await rm(root,{recursive:true,force:true});

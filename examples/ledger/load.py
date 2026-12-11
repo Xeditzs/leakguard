@@ -20,54 +20,27 @@ def paise(value):
     return int(amount)
 
 
-def read_register(sheet, columns, formulas=None):
+def read_register(sheet, columns):
+    headers = [c.value for c in sheet[5]][1:]
     expected = [c.replace("_paise", "_inr") for c in columns]
-    rows = iter(sheet.iter_rows(values_only=True))
-    for number, row in enumerate(rows, 1):
-        headers = [str(v or "").strip().lower().replace(" ", "_") for v in row]
-        if set(expected).issubset(headers):
-            if any(headers.count(h) != 1 for h in expected + (["line_total_inr"] if "line_total_inr" in headers else [])):
-                raise ValueError(f"{sheet.title}: duplicate register header")
-            break
-        if number >= 20:
-            raise ValueError(f"{sheet.title}: expected headers {expected} within the first 20 rows")
-    else:
-        raise ValueError(f"{sheet.title}: missing register headers")
-    indexes = [headers.index(h) for h in expected]
-    total_index = headers.index("line_total_inr") if sheet.title == "invoice_lines" and "line_total_inr" in headers else None
-    formula_rows = iter(formulas.iter_rows(min_row=number+1, values_only=True)) if formulas is not None else None
-    for number, row in enumerate(rows, number+1):
-        raw = next(formula_rows) if formula_rows is not None else row
-        if all(v is None for v in raw):
+    if sheet.title == "invoice_lines":
+        expected.append("line_total_inr")
+    if headers != expected:
+        raise ValueError(f"{sheet.title}: expected columns {expected}, got {headers}")
+    for number, row in enumerate(sheet.iter_rows(min_row=6, min_col=2, values_only=True), 6):
+        if all(v is None for v in row):
             continue
         converted = []
-        for column, idx in zip(columns, indexes):
-            value = row[idx]
+        for column, value in zip(columns, row):
             if value is None:
                 raise ValueError(f"{sheet.title}, row {number}: missing {column}")
             if column.endswith("_paise"):
                 value = paise(value)
             elif isinstance(value, (date, datetime)):
                 value = value.strftime("%Y-%m-%d")
-            elif column in ("credit_days", "packs_received", "packs_sent", "packs_billed"):
-                if str(value).isdigit():
-                    value = int(value)
-                if not isinstance(value, int) or isinstance(value,bool):
-                    raise ValueError(f"{sheet.title}, row {number}: expected whole number in {column}")
-            elif column.endswith("_on") or column in ("valid_from","valid_to"):
-                value = date.fromisoformat(str(value)).isoformat()
             converted.append(value)
-        if total_index is not None:
-            supplied = row[total_index]
-            if supplied is not None and paise(supplied) != converted[-2]*converted[-1]:
-                raise ValueError(f"{sheet.title}, row {number}: line total differs from quantity times price")
-            if supplied is None and raw[total_index] is not None:
-                from openpyxl.utils import get_column_letter
-                qty = get_column_letter(indexes[-2]+1)
-                price = get_column_letter(indexes[-1]+1)
-                formula = str(raw[total_index]).replace(" ", "").upper()
-                if formula not in {f"={qty}{number}*{price}{number}", f"=ROUND({qty}{number}*{price}{number},2)"}:
-                    raise ValueError(f"{sheet.title}, row {number}: unsupported uncached formula")
+        if sheet.title == "invoice_lines" and paise(row[-1]) != converted[-2] * converted[-1]:
+            raise ValueError(f"Check the line amount on row {number}. Recalculate and save the workbook.")
         yield tuple(converted)
 
 
@@ -111,20 +84,17 @@ def verify(db, overview):
     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("Database integrity check failed")
     balances = db.execute("SELECT COUNT(*), SUM(billed_paise), SUM(paid_paise), SUM(balance_paise) FROM invoice_balances").fetchone()
-    if overview is not None:
-        counts = [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("products","receipts")]
-        rows = overview.iter_rows(min_row=6,max_row=11,min_col=3,max_col=3,values_only=True)
-        for pos,(row,actual) in enumerate(zip(rows,[*balances,*counts])):
-            value = row[0]
-            if value is not None and (paise(value) if pos in (1,2,3) else value) != actual:
-                raise ValueError("The Excel overview and the database totals differ.")
+    cached = [row[0] for row in overview.iter_rows(min_row=6, max_row=11, min_col=3, max_col=3, values_only=True)]
+    expected = (cached[0], *map(paise, cached[1:4]))
+    if balances != expected or any(cached[pos] != db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                                   for pos, table in [(4, "products"), (5, "receipts")]):
+        raise ValueError("The Excel overview and the database totals differ. Recalculate and save the workbook.")
     return balances
 
 
 def build(workbook_path, destination):
     schema = (ROOT / "schema.sql").read_text()
     book = load_workbook(workbook_path, read_only=True, data_only=True)
-    formulas = load_workbook(workbook_path, read_only=True, data_only=False)
     destination.mkdir(parents=True, exist_ok=True)
     try:
         with TemporaryDirectory(dir=destination) as tmp:
@@ -142,7 +112,7 @@ def build(workbook_path, destination):
                     sql.write(schema + "\nSTART TRANSACTION;\n")
                     for table in TABLES:
                         columns = [r[1] for r in db.execute(f"PRAGMA table_info({table})")]
-                        records = list(read_register(book[table], columns, formulas[table]))
+                        records = list(read_register(book[table], columns))
                         if not records:
                             raise ValueError(f"Empty register: {table}")
                         prefix = f"INSERT INTO {table} ({', '.join(columns)}) VALUES "
@@ -150,7 +120,7 @@ def build(workbook_path, destination):
                         for offset in range(0, len(records), 200):
                             values = ["(" + ", ".join(map(literal, record)) + ")" for record in records[offset:offset+200]]
                             sql.write(prefix + "\n" + ",\n".join(values) + ";\n")
-                    totals = verify(db, book["Overview"] if "Overview" in book else None)
+                    totals = verify(db, book["Overview"])
                     sql.write("COMMIT;\nSELECT COUNT(*) AS invoices, SUM(billed_paise)/100 AS billed_inr, "
                               "SUM(paid_paise)/100 AS paid_inr, SUM(balance_paise)/100 AS balance_inr FROM invoice_balances;\n")
             finally:
@@ -161,7 +131,6 @@ def build(workbook_path, destination):
               f"received INR {totals[2]/100:,.2f}, balance INR {totals[3]/100:,.2f}.")
     finally:
         book.close()
-        formulas.close()
 
 
 if __name__ == "__main__":

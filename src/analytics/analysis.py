@@ -1,6 +1,5 @@
 """Financial reconciliation and out-of-sample invoice screening for Northbridge Foods."""
 import json
-import os
 import sys
 from datetime import date, timedelta
 from urllib.parse import quote
@@ -9,15 +8,8 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
 
-def setting(name, default, minimum, maximum):
-    value = int(os.environ.get(name, default))
-    if not minimum <= value <= maximum:
-        raise ValueError(f"{name} must be between {minimum} and {maximum}")
-    return value
-
-
-BASELINE_DAYS = setting("LEAKGUARD_BASELINE_DAYS", 45, 1, 3650)
-MIN_TRAIN = setting("LEAKGUARD_MIN_TRAIN", 40, 2, 100000)
+BASELINE_DAYS = 45
+MIN_TRAIN = 40
 FEATURES = ["packs_billed", "sku_count", "mean_pack_price_inr"]
 BILLING_RULES = {"rate-mismatch", "quantity-mismatch", "unbilled-dispatch"}
 

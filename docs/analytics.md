@@ -12,5 +12,3 @@ Both calculations use the same database snapshot and reporting date. Model score
 ## Verification
 
 Run `npm test` for the local database and HTTP checks. The analytics integration test reconciles every finding to its audit evidence, opens each model alert’s invoice, and checks reporting-date isolation using a future-dated invoice in a temporary database copy. The verified database is SQLite. The Python worker uses the installed Anaconda interpreter on this Mac, or the interpreter selected by `LEAKGUARD_PYTHON`.
-
-Set `LEAKGUARD_BASELINE_DAYS` (1–3650, default 45) and `LEAKGUARD_MIN_TRAIN` (2–100000, default 40) to tune screening. SQL checks run even with insufficient history. Evaluate settings against reviewed business data.

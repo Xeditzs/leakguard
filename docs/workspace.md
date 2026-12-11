@@ -1,29 +1,12 @@
-# Company workspaces
+# Audit workspace
 
-The public dashboard opens the bundled fictional ledger. To import private ledgers or share reviews, each reviewer signs in with a personal access key. Reviewers assigned the same company can access that company's imports, review notes and status history.
+Run `npm start` in the main LeakGuard folder and open [the dashboard](http://127.0.0.1:3000/).
 
-## Create an account
+- **Overview** shows the net billing difference, overdue receivables, audit findings and model alerts at the selected date. The aging chart groups outstanding balances by days past due. The ring chart shows the share of absolute billing discrepancies by rule.
+- **Audit findings** supports search by buyer or document, rule and review-status filters, and pagination. Open NB-0002 to compare its agreed and billed rajma prices and trace the shipment to its lot and supplier.
+- **Model alerts** shows the scored invoices. Open an alert to compare its features with the training baseline and inspect its source lines and bank receipts.
+- **Workbooks** lists the project ledger and imported workbooks. Import an Excel file in the Part 1 layout, up to 8 MB. The import dialog provides a downloadable sample. Recalculate and save edited formulas in Excel before importing. Validation checks the registers, relationships and totals before making the workbook available. Uploading the same bytes again reuses the existing import.
 
-From the project root, run:
+Each imported workbook and its SQLite snapshot stay under `.runtime/workbooks/` in the project folder. Imported ledgers are independent of the original sample. The active workbook, reporting date, and investigation notes and statuses persist in this browser's local storage. Review changes do not alter the ledger or its audit totals.
 
-```sh
-node scripts/create-access-key.mjs "Varun Flour Mill" "Reviewer 1"
-```
-
-Give the private sign-in key to that reviewer. Put the printed account entry inside a JSON array in the server environment variable `LEAKGUARD_ACCOUNTS`. Append an entry for each additional reviewer. Use the same company spelling for team members. Keep private keys out of Git. Apply the environment change, click **Sign in**, and paste the key. Removing an entry and restarting the service revokes that key. For local testing, export the variable in the terminal before running `npm start`.
-
-## Storage and existing records
-
-On Render, use one service instance with a persistent disk mounted at `/data`, writable by UID 1000. The Dockerfile uses `/data/workbooks`. On a native installation, set `LEAKGUARD_WORKBOOK_DIR` to a durable directory. Back up the entire directory while the service is stopped. Restore it together with the account configuration. Old uploads in the shared directory have no recorded owner. Sign in to the correct company and reimport their original files. Old guest notes on the sample are available in the original browser when signed out. Transfer desired notes explicitly to a company review.
-
-For a custom default SQLite or MySQL database, also set `LEAKGUARD_LEDGER_COMPANY` to the owning company. Other companies and guests see the bundled sample as their default.
-
-## Imports
-
-Upload an Excel workbook with the ten sample register sheet names, or a ZIP with ten UTF-8 CSVs named after those registers at the ZIP root. For example, the invoice header register is `invoices.csv` and its lines are in `invoice_lines.csv`. Use sample field names. The importer accepts reordered columns, titles above the headers (up to row 20), and ISO dates. Overview and the derived invoice line total are optional. SQL calculates the totals from quantities, prices and payment records. Supplied numeric controls are reconciled. Uncached sample line multiplication is supported. Other formulas in required input fields need saved values.
-
-The default upload limit is 16 MiB. Set `LEAKGUARD_UPLOAD_MB` from 1 to 64 to change it. The expanded ZIP limit is 60 million bytes. Uploading identical bytes twice in the same company reuses its existing ledger.
-
-## Review a finding
-
-Open an audit finding or a model alert, choose a status, enter a note and save. Open **Review history** to see previous revisions, authors and timestamps. Refresh to see edits from other devices. If another reviewer edited the same revision, reload before saving. Signed-out sample reviews are stored in the browser.
+The original API index is available at `/api`. Existing API clients without a workbook header continue to read the configured project database.
